@@ -1,6 +1,7 @@
 /* Carb Tune Journal service worker — app-shell cache so the journal
  * works offline in the garage. Version the cache name on release. */
-var CACHE = 'carb-tune-journal-v11';
+var CACHE = 'carb-tune-journal-v12';
+var CACHE_PREFIX = 'carb-tune-journal-';
 var ASSETS = [
   './', './index.html', './styles.css', './app.js', './sw-update.js',
   './pg-parts-core.js',
@@ -24,7 +25,8 @@ self.addEventListener('message', function (e) {
 self.addEventListener('activate', function (event) {
   event.waitUntil(
     caches.keys().then(function (keys) {
-      return Promise.all(keys.filter(function (k) { return k !== CACHE; })
+      /* Scope to this app's own caches — siblings share the origin. */
+      return Promise.all(keys.filter(function (k) { return k.indexOf(CACHE_PREFIX) === 0 && k !== CACHE; })
         .map(function (k) { return caches.delete(k); }));
     }).then(function () { return self.clients.claim(); })
   );

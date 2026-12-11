@@ -43,6 +43,25 @@ var CONDITION_FIELDS = [
 ];
 var CARB_STATUSES = ['on-bike', 'spare', 'parts-donor', 'retired'];
 var STORAGE_KEY = 'carb-tune-journal-v1';
+var ELEVATION_MIN_FT = -500;   /* below Death Valley (-282 ft) */
+var ELEVATION_MAX_FT = 15000;  /* above Pikes Peak / Mt. Evans */
+
+/* Local calendar dates (YYYY-MM-DD). Entry/wizard/handoff dates must
+ * be the rider's local day — UTC dates an evening entry tomorrow in
+ * Phoenix. localDateISO throws on an invalid Date. */
+function localDateISO(d) {
+  if (!d || isNaN(d.getTime())) throw new Error('Not a valid date.');
+  function pad(n) { return ('0' + n).slice(-2); }
+  return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+}
+function todayISO() { return localDateISO(new Date()); }
+function isDateISO(s) {
+  if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  var parts = s.split('-');
+  var y = parseInt(parts[0], 10), m = parseInt(parts[1], 10), d = parseInt(parts[2], 10);
+  if (m < 1 || m > 12 || d < 1) return false;
+  return d <= new Date(Date.UTC(y, m, 0)).getUTCDate();
+}
 
 /* ------------------------------------------------------------------ */
 /* Pocket Garage handoff (receiving side) — see HANDOFF-FORMAT.md.    */
@@ -217,7 +236,7 @@ function wizardHandoffTarget(store, handoff, bikeId) {
 function handoffCitation(handoff) {
   var p = handoff.payload;
   var date = '';
-  try { date = new Date(handoff.sentAt).toISOString().slice(0, 10); } catch (e) { date = handoff.sentAt; }
+  try { date = localDateISO(new Date(handoff.sentAt)); } catch (e) { date = handoff.sentAt; }
   return 'From the Evo Diagnostic, ' + date + ': ' + p.treeTitle + ' — ' + p.topCause +
     '. Test: ' + p.test + '. Fix: ' + p.fix + '. Safe to ride: ' + p.safeToRide + '.';
 }
@@ -226,11 +245,12 @@ function handoffCitation(handoff) {
 /* Store                                                               */
 /* ------------------------------------------------------------------ */
 var _memFallback = null;
+var _resolvedStorage = null;
+var _storageIsMemory = false;
+var _loadWarning = null;
+var _saveErrorHandler = null;
 
-function _storage() {
-  try {
-    if (typeof localStorage !== 'undefined') return localStorage;
-  } catch (e) { /* private mode / non-browser: fall through */ }
+function _memoryStorage() {
   if (!_memFallback) {
     _memFallback = {
       _d: {},
@@ -242,16 +262,66 @@ function _storage() {
   return _memFallback;
 }
 
+function _storage() {
+  if (_resolvedStorage) return _resolvedStorage;
+  try {
+    if (typeof localStorage !== 'undefined') {
+      var probe = STORAGE_KEY + '.__probe__';
+      localStorage.setItem(probe, '1');
+      localStorage.removeItem(probe);
+      _resolvedStorage = localStorage;
+      return _resolvedStorage;
+    }
+  } catch (e) { /* private mode / non-browser: fall through */ }
+  _storageIsMemory = true;
+  _resolvedStorage = _memoryStorage();
+  return _resolvedStorage;
+}
+
 function emptyStore() {
   return { bikes: {}, carbs: {}, entries: [], nextNum: {}, checks: {}, wizard: {} };
 }
 
-function loadStore() {
-  var raw = _storage().getItem(STORAGE_KEY);
+/* Preserve a corrupt raw value under a quarantine key before falling
+ * back to an empty journal; never overwrite a different quarantine. */
+function quarantineCorrupt(storage, raw) {
+  var base = STORAGE_KEY + '.corrupt';
+  var key = base;
+  try {
+    var existing = storage.getItem(key);
+    if (existing != null && existing !== raw) {
+      key = base + '.' + Date.now();
+      var n = 2;
+      while (storage.getItem(key) != null && storage.getItem(key) !== raw) {
+        key = base + '.' + Date.now() + '-' + n; n++;
+      }
+    }
+    if (storage.getItem(key) !== raw) storage.setItem(key, raw);
+  } catch (e) {
+    if (typeof console !== 'undefined' && console.error) {
+      console.error('Carb Tune Journal: could not quarantine corrupt journal data.', e);
+    }
+    return null;
+  }
+  return key;
+}
+
+function _isPlainObject(v) {
+  return !!v && typeof v === 'object' && !Array.isArray(v);
+}
+
+function loadStore(storage) {
+  storage = storage || _storage();
+  var raw = null;
+  try { raw = storage.getItem(STORAGE_KEY); } catch (e) { raw = null; }
   if (!raw) return emptyStore();
   try {
     var data = JSON.parse(raw);
-    if (!data || typeof data !== 'object') return emptyStore();
+    if (!_isPlainObject(data)) throw new Error('stored journal is not an object');
+    ['bikes', 'carbs', 'nextNum', 'checks', 'wizard'].forEach(function (k) {
+      if (data[k] != null && !_isPlainObject(data[k])) throw new Error('stored ' + k + ' are malformed');
+    });
+    if (data.entries != null && !Array.isArray(data.entries)) throw new Error('stored entries are malformed');
     data.bikes = data.bikes || {};
     data.carbs = data.carbs || {};
     data.entries = Array.isArray(data.entries) ? data.entries : [];
@@ -260,12 +330,32 @@ function loadStore() {
     data.wizard = data.wizard || {};
     return data;
   } catch (e) {
+    var key = quarantineCorrupt(storage, raw);
+    _loadWarning = 'Your saved journal could not be read, so the app started with an empty one. ' +
+      (key ? 'The unreadable data was preserved under the storage key "' + key + '" — do not clear site data before recovering it.'
+           : 'The unreadable data could not be preserved either — export anything you add now.');
+    if (typeof console !== 'undefined' && console.error) {
+      console.error('Carb Tune Journal: ' + _loadWarning, e);
+    }
     return emptyStore();
   }
 }
 
-function saveStore(store) {
-  _storage().setItem(STORAGE_KEY, JSON.stringify(store));
+function setSaveErrorHandler(fn) { _saveErrorHandler = fn; }
+
+function saveStore(store, storage) {
+  try {
+    (storage || _storage()).setItem(STORAGE_KEY, JSON.stringify(store));
+    return true;
+  } catch (e) {
+    var msg = 'Could not save — device storage is full or unavailable. ' +
+      'Export your journal now. Changes since the last successful save will be lost on refresh.';
+    if (typeof console !== 'undefined' && console.error) {
+      console.error('Carb Tune Journal: ' + msg, e);
+    }
+    if (_saveErrorHandler) _saveErrorHandler(msg);
+    return false;
+  }
 }
 
 function uid(prefix, existing) {
@@ -297,7 +387,7 @@ function addBike(store, fields) {
   if (fields.elevation_ft !== '' && fields.elevation_ft != null) {
     elev = parseInt(fields.elevation_ft, 10);
     if (isNaN(elev)) throw new Error('Elevation must be a number (feet above sea level).');
-    if (elev < 0 || elev > 14000) throw new Error('Elevation looks wrong — enter feet above sea level (0–14,000).');
+    if (elev < ELEVATION_MIN_FT || elev > ELEVATION_MAX_FT) throw new Error('Elevation looks wrong — enter feet above sea level (-500–15,000).');
   }
   store.bikes[id] = {
     id: id, name: name,
@@ -403,8 +493,8 @@ function logEntry(store, fields) {
   if (Object.keys(changes).length === 0 && !notes) {
     throw new Error('Nothing to log — change at least one setup field or add a note.');
   }
-  var date = (fields.date || '').trim() || new Date().toISOString().slice(0, 10);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('Date must look like YYYY-MM-DD.');
+  var date = (fields.date || '').trim() || todayISO();
+  if (!isDateISO(date)) throw new Error('Date must be a real calendar date (YYYY-MM-DD).');
   var mileage = null;
   if (fields.mileage !== '' && fields.mileage != null) {
     mileage = parseInt(fields.mileage, 10);
@@ -421,12 +511,13 @@ function logEntry(store, fields) {
       bike.odometer = mileage; bike.odo_date = date;
     }
   }
-  var today = new Date().toISOString().slice(0, 10);
+  var today = todayISO();
   if (date > today) warnings.push('Date is in the future — logged anyway.');
   /* Entry numbers are append-only: never reused, even after deletion. */
   var next = store.nextNum[carb.id] || 1;
   var existing = entriesFor(store, carb.id).map(function (e) { return e.num; });
-  if (existing.length && Math.max.apply(null, existing) >= next) next = Math.max.apply(null, existing) + 1;
+  var maxExisting = existing.reduce(function (a, n) { return Math.max(a, n); }, 0);
+  if (existing.length && maxExisting >= next) next = maxExisting + 1;
   var id = uid('e', {});
   while (store.entries.some(function (e) { return e.id === id; })) id = uid('e', {}) + '-' + next;
   var entry = {
@@ -459,24 +550,59 @@ function deleteBike(store, bikeId) {
   delete store.bikes[bikeId];
 }
 
-/* Validate an imported JSON blob. Returns a normalized store or throws. */
+/* Validate an imported JSON blob. Returns a normalized store or throws.
+ * Numbers are coerced (a numeric string becomes a number; anything
+ * else numeric-shaped is rejected) and text fields are stringified,
+ * so a crafted import cannot smuggle markup into the renderers,
+ * which also escape these values. Entry dates must be real dates. */
 function validateImport(raw) {
   var data;
   try { data = JSON.parse(raw); } catch (e) { throw new Error('Not valid JSON.'); }
   if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('JSON must be an object with bikes, carbs, and entries.');
-  if (!data.bikes || typeof data.bikes !== 'object') throw new Error('Missing "bikes".');
-  if (!data.carbs || typeof data.carbs !== 'object') throw new Error('Missing "carbs".');
+  if (!data.bikes || typeof data.bikes !== 'object' || Array.isArray(data.bikes)) throw new Error('Missing "bikes".');
+  if (!data.carbs || typeof data.carbs !== 'object' || Array.isArray(data.carbs)) throw new Error('Missing "carbs".');
   if (!Array.isArray(data.entries)) throw new Error('Missing "entries" (must be a list).');
+  function numOrNull(v, label) {
+    if (v == null || v === '') return null;
+    var n = Number(v);
+    if (!isFinite(n)) throw new Error(label + ' must be a number.');
+    return n;
+  }
+  function text(v) { return v == null ? '' : String(v); }
+  function textMap(v, label) {
+    var out = {};
+    if (v == null) return out;
+    if (typeof v !== 'object' || Array.isArray(v)) throw new Error(label + ' must be an object.');
+    Object.keys(v).forEach(function (k) {
+      if (v[k] != null && typeof v[k] !== 'object') out[k] = String(v[k]);
+    });
+    return out;
+  }
+  function numMap(v, label) {
+    var out = {};
+    if (v == null) return out;
+    if (typeof v !== 'object' || Array.isArray(v)) throw new Error(label + ' must be an object.');
+    Object.keys(v).forEach(function (k) {
+      var n = numOrNull(v[k], label + ' "' + k + '"');
+      if (n != null) out[k] = n;
+    });
+    return out;
+  }
   var bikes = {}, carbs = {};
   Object.keys(data.bikes).forEach(function (id) {
     var b = data.bikes[id];
     if (!b || !b.name) throw new Error('Bike "' + id + '" has no name.');
+    var elev = numOrNull(b.elevation_ft, 'Bike "' + id + '" elevation_ft');
+    if (elev != null && (elev < ELEVATION_MIN_FT || elev > ELEVATION_MAX_FT))
+      throw new Error('Bike "' + id + '" elevation_ft is outside -500–15,000 ft.');
+    if (b.odo_date != null && b.odo_date !== '' && !isDateISO(b.odo_date))
+      throw new Error('Bike "' + id + '" has a bad odo_date.');
     bikes[id] = {
-      id: id, name: String(b.name), year: b.year || '', make: b.make || '',
-      model: b.model || '', odometer: b.odometer == null ? null : b.odometer,
-      odo_date: b.odo_date || null, notes: b.notes || '',
-      elevation_ft: b.elevation_ft == null ? null : b.elevation_ft,
-      elevation_source: b.elevation_source || '',
+      id: id, name: String(b.name), year: text(b.year), make: text(b.make),
+      model: text(b.model), odometer: numOrNull(b.odometer, 'Bike "' + id + '" odometer'),
+      odo_date: b.odo_date || null, notes: text(b.notes),
+      elevation_ft: elev,
+      elevation_source: text(b.elevation_source),
       rosterKey: b.rosterKey || null
     };
   });
@@ -485,36 +611,78 @@ function validateImport(raw) {
     if (!c || !c.bike_id || !bikes[c.bike_id]) throw new Error('Carb "' + id + '" points at a missing bike.');
     if (!c.model && !c.nickname) throw new Error('Carb "' + id + '" has no model or nickname.');
     carbs[id] = {
-      id: id, bike_id: c.bike_id, model: c.model || c.nickname,
-      nickname: c.nickname || c.model || id,
+      id: id, bike_id: c.bike_id, model: text(c.model || c.nickname),
+      nickname: text(c.nickname || c.model || id),
       status: CARB_STATUSES.indexOf(c.status) >= 0 ? c.status : 'on-bike',
-      notes: c.notes || '',
+      notes: text(c.notes),
       baseline: {
-        specs: (c.baseline && c.baseline.specs) || {},
-        source: (c.baseline && c.baseline.source) || ''
+        specs: textMap(c.baseline && c.baseline.specs, 'Carb "' + id + '" baseline specs'),
+        source: text(c.baseline && c.baseline.source)
       }
     };
   });
   var entries = data.entries.map(function (e, i) {
     if (!e || !e.carb_id || !carbs[e.carb_id]) throw new Error('Entry #' + (i + 1) + ' points at a missing carb.');
+    if (!isDateISO(e.date)) throw new Error('Entry #' + (i + 1) + ' has a bad date (must be a real YYYY-MM-DD date).');
+    var num = e.num == null ? (i + 1) : parseInt(e.num, 10);
+    if (isNaN(num) || num < 1 || String(e.num).trim() !== String(num))
+      throw new Error('Entry #' + (i + 1) + ' has a bad entry number.');
     return {
-      id: e.id || ('e' + (i + 1)), carb_id: e.carb_id,
-      num: e.num != null ? e.num : (i + 1), date: e.date || '',
-      mileage: e.mileage == null ? null : e.mileage,
-      changes: e.changes || {}, conditions: e.conditions || {},
-      ran: e.ran || {}, notes: e.notes || ''
+      id: text(e.id) || ('e' + (i + 1)), carb_id: e.carb_id,
+      num: num, date: e.date,
+      mileage: numOrNull(e.mileage, 'Entry #' + (i + 1) + ' mileage'),
+      changes: textMap(e.changes, 'Entry #' + (i + 1) + ' changes'),
+      conditions: numMap(e.conditions, 'Entry #' + (i + 1) + ' conditions'),
+      ran: textMap(e.ran, 'Entry #' + (i + 1) + ' ran'),
+      notes: text(e.notes)
     };
   });
   var nextNum = {};
   Object.keys(carbs).forEach(function (cid) {
-    var nums = entries.filter(function (e) { return e.carb_id === cid; }).map(function (e) { return e.num; });
-    nextNum[cid] = nums.length ? Math.max.apply(null, nums) + 1 : 1;
+    var max = entries.filter(function (e) { return e.carb_id === cid; })
+      .reduce(function (a, e) { return Math.max(a, e.num); }, 0);
+    nextNum[cid] = max + 1;
   });
-  return { bikes: bikes, carbs: carbs, entries: entries, nextNum: nextNum, checks: data.checks || {}, wizard: data.wizard || {} };
+  return { bikes: bikes, carbs: carbs, entries: entries, nextNum: nextNum,
+    checks: _isPlainObject(data.checks) ? data.checks : {},
+    wizard: _isPlainObject(data.wizard) ? data.wizard : {} };
 }
 
 function exportJSON(store) {
   return JSON.stringify(store, null, 2);
+}
+
+/* Merge a sample journal into a live one (the sibling logbook's
+ * behavior), remapping bike/carb/entry ids so nothing collides and
+ * deep-copying so the sample object is never aliased. */
+function mergeSample(store, sample) {
+  var bikeMap = {}, carbMap = {};
+  Object.keys(sample.bikes).forEach(function (oldId) {
+    var newId = uid('b', store.bikes);
+    bikeMap[oldId] = newId;
+    var copy = JSON.parse(JSON.stringify(sample.bikes[oldId]));
+    copy.id = newId;
+    store.bikes[newId] = copy;
+  });
+  Object.keys(sample.carbs).forEach(function (oldId) {
+    var newId = uid('c', store.carbs);
+    carbMap[oldId] = newId;
+    var copy = JSON.parse(JSON.stringify(sample.carbs[oldId]));
+    copy.id = newId;
+    copy.bike_id = bikeMap[copy.bike_id] || copy.bike_id;
+    store.carbs[newId] = copy;
+    store.nextNum[newId] = (sample.nextNum && sample.nextNum[oldId]) || 1;
+  });
+  sample.entries.forEach(function (e) {
+    var copy = JSON.parse(JSON.stringify(e));
+    copy.carb_id = carbMap[e.carb_id] || e.carb_id;
+    var baseId = copy.id, suffix = 2;
+    while (store.entries.some(function (x) { return x.id === copy.id; })) {
+      copy.id = baseId + '-' + suffix; suffix++;
+    }
+    store.entries.push(copy);
+  });
+  return { bikes: Object.keys(bikeMap).length, carbs: Object.keys(carbMap).length };
 }
 
 function sampleStore() {
@@ -522,7 +690,7 @@ function sampleStore() {
   var bike = addBike(s, { name: 'Example 1990 Softail', year: '1990', make: 'Harley-Davidson', model: 'Heritage Softail', odometer: '61200', notes: 'Example data only — delete it and add your own bike.', elevation_ft: '1152', elevation_source: 'zip:85302' });
   var genuine = addCarb(s, { bike_id: bike.id, model: 'Keihin CV40', nickname: 'Genuine CV40', status: 'on-bike' });
   addCarb(s, { bike_id: bike.id, model: 'Keihin CV40 (clone)', nickname: 'Clone CV40', status: 'parts-donor' });
-  setBaseline(s, genuine.id, { main_jet: '185', pilot_jet: '45', float_height: '0.413-0.453 in.' }, '1984-1999 Softail Repair Manual (secondary - 1990 factory manual not in library)');
+  setBaseline(s, genuine.id, { main_jet: '185', pilot_jet: '45', float_height: '0.413-0.453 in.' }, 'Example bike tuned setup — 185 main / 45 pilot is tuned, NOT factory (factory 49-state is 170 / 42). Float range from the 1984-1999 Softail Repair Manual (secondary - 1990 factory manual not in library)');
   logEntry(s, { carb_id: genuine.id, date: '2026-10-20', mileage: '61230', changes: { accel_pump: 'rebuilt: new diaphragm and spring' }, ran: { idle: 'steady, no stumble off idle' }, conditions: { temp_f: '88' }, notes: 'pump was leaking at the diaphragm' });
   logEntry(s, { carb_id: genuine.id, date: '2026-10-21', mileage: '61245', changes: { main_jet: '190' }, ran: { cruise: 'slight surge at 55 mph, trying one size up', wot: 'pulls clean', plug: 'eggshell/off-white' }, conditions: {}, notes: '' });
   return s;
@@ -742,7 +910,7 @@ function setBikeElevation(store, bikeId, ft, source) {
   if (!bike) throw new Error('Bike not found.');
   var n = parseInt(ft, 10);
   if (isNaN(n)) throw new Error('Elevation must be a number (feet above sea level).');
-  if (n < 0 || n > 14000) throw new Error('Elevation looks wrong — enter feet above sea level (0–14,000).');
+  if (n < ELEVATION_MIN_FT || n > ELEVATION_MAX_FT) throw new Error('Elevation looks wrong — enter feet above sea level (-500–15,000).');
   bike.elevation_ft = n;
   bike.elevation_source = (source || 'manual').trim() || 'manual';
   return bike;
@@ -833,9 +1001,11 @@ var GENERIC_WIZARD_STEPS = [
 ];
 
 function wizardSteps(carbModel) {
-  var m = String(carbModel || '').toLowerCase();
-  if (m.indexOf('super e') >= 0 || m.indexOf('s&s') >= 0) return SS_WIZARD_STEPS;
-  if (m.indexOf('cv40') >= 0 || m.indexOf('cv 40') >= 0) return CV40_WIZARD_STEPS;
+  var m = String(carbModel || '').toLowerCase().trim();
+  /* Word-boundary matches: "S&S-style clone" or a stray "s&s" in a
+   * longer string must not pull the Super E wizard. */
+  if (/(^|[^a-z0-9])super\s*e([^a-z0-9]|$)/.test(m) || m === 's&s') return SS_WIZARD_STEPS;
+  if (/(^|[^a-z0-9])cv\s?40([^a-z0-9]|$)/.test(m)) return CV40_WIZARD_STEPS;
   return GENERIC_WIZARD_STEPS;
 }
 
@@ -855,7 +1025,7 @@ function recordWizardOutcome(store, carbId, stepId, outcomeId, note) {
   store.wizard[carbId] = store.wizard[carbId] || {};
   store.wizard[carbId][stepId] = {
     outcome: outcomeId, note: (note || '').trim(),
-    date: new Date().toISOString().slice(0, 10)
+    date: todayISO()
   };
   return store.wizard[carbId][stepId];
 }
@@ -913,8 +1083,8 @@ function fieldLabel(key) {
 }
 function fmtDate(iso) {
   if (!iso) return '';
+  if (!isDateISO(iso)) return String(iso); /* malformed: raw, never "undefined NaN" */
   var parts = iso.split('-');
-  if (parts.length !== 3) return iso;
   var months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   return months[parseInt(parts[1], 10) - 1] + ' ' + parseInt(parts[2], 10) + ', ' + parts[0];
 }
@@ -1013,8 +1183,8 @@ function renderJournal() {
     var cond = CONDITION_FIELDS.filter(function (p) { return e.conditions[p[0]] != null; }).map(function (p) {
       return esc(p[1]) + ': ' + esc(e.conditions[p[0]]);
     }).join(' · ');
-    return '<article class="entry"><header><b>#' + e.num + '</b> — ' + esc(fmtDate(e.date)) +
-      (e.mileage != null ? ' @ ' + e.mileage.toLocaleString() + ' mi' : '') +
+    return '<article class="entry"><header><b>#' + esc(e.num) + '</b> — ' + esc(fmtDate(e.date)) +
+      (e.mileage != null ? ' @ ' + esc(Number(e.mileage).toLocaleString()) + ' mi' : '') +
       ' <button class="mini danger" data-del-entry="' + esc(e.id) + '">Delete</button></header>' +
       deltas + (cond ? '<div class="cond">' + cond + '</div>' : '') + ran +
       (e.notes ? '<div><b>Notes:</b> ' + esc(e.notes) + '</div>' : '') + '</article>';
@@ -1027,16 +1197,16 @@ function renderBikes() {
   $('bikes-list').innerHTML = bikes.length ? bikes.map(function (b) {
     var carbs = Object.keys(store.carbs).filter(function (id) { return store.carbs[id].bike_id === b.id; });
     var elev = b.elevation_ft != null
-      ? b.elevation_ft.toLocaleString() + ' ft' + (b.elevation_source ? ' <span class="muted">(' + esc(b.elevation_source) + ')</span>' : '')
+      ? esc(Number(b.elevation_ft).toLocaleString()) + ' ft' + (b.elevation_source ? ' <span class="muted">(' + esc(b.elevation_source) + ')</span>' : '')
       : '<span class="muted">not set</span>';
     return '<article class="card"><header><b>' + esc(b.name) + '</b> ' +
       (b.year ? esc(b.year) + ' ' : '') + esc([b.make, b.model].filter(Boolean).join(' ')) +
       ' <button class="mini danger" data-del-bike="' + esc(b.id) + '">Delete bike</button></header>' +
-      '<div class="muted">' + (b.odometer != null ? 'Odometer: ' + b.odometer.toLocaleString() + ' mi' : 'Odometer: not set') +
+      '<div class="muted">' + (b.odometer != null ? 'Odometer: ' + esc(Number(b.odometer).toLocaleString()) + ' mi' : 'Odometer: not set') +
       (b.notes ? ' · ' + esc(b.notes) : '') + '</div>' +
       '<div class="elevrow"><b>Home elevation:</b> ' + elev +
       ' <span class="muted">— the elevation the bike is jetted for. Saved on the bike, so it works offline.</span>' +
-      '<div class="grid"><label>Elevation (ft)<input type="number" id="elev-' + esc(b.id) + '" value="' + (b.elevation_ft != null ? b.elevation_ft : '') + '" inputmode="numeric" placeholder="e.g. 1152"></label>' +
+      '<div class="grid"><label>Elevation (ft)<input type="number" id="elev-' + esc(b.id) + '" value="' + (b.elevation_ft != null ? esc(Number(b.elevation_ft)) : '') + '" inputmode="numeric" placeholder="e.g. 1152"></label>' +
       '<label>ZIP lookup<input type="text" id="zip-' + esc(b.id) + '" inputmode="numeric" placeholder="e.g. 86001"></label></div>' +
       '<button class="secondary" data-elev-save="' + esc(b.id) + '">Save elevation</button>' +
       '<button class="secondary" data-elev-zip="' + esc(b.id) + '">Look up ZIP</button>' +
@@ -1069,6 +1239,7 @@ function formatCheckDate(iso) {
   var parts = String(iso || '').split('-');
   if (parts.length !== 3) return String(iso || '');
   var m = parseInt(parts[1], 10);
+  if (!months[m - 1] || isNaN(parseInt(parts[2], 10))) return String(iso || '');
   return months[m - 1] + ' ' + parseInt(parts[2], 10) + ', ' + parts[0];
 }
 
@@ -1290,7 +1461,7 @@ function setupFieldInputs(prefix, values) {
 /* written until the user taps confirm.                               */
 /* ------------------------------------------------------------------ */
 function handoffSentDate(handoff) {
-  try { return fmtDate(new Date(handoff.sentAt).toISOString().slice(0, 10)); }
+  try { return fmtDate(localDateISO(new Date(handoff.sentAt))); }
   catch (e) { return handoff.sentAt; }
 }
 
@@ -1404,8 +1575,19 @@ function confirmHandoff() {
   toast('Handoff ready — the wizard is open at the suggested step. Tap the answer that matches the bike.');
 }
 
+function showStorageWarning(msg) {
+  var box = $('storage-warning');
+  if (box) { box.textContent = msg; box.hidden = false; }
+  toast(msg, true);
+}
+
 function init() {
   store = loadStore();
+  setSaveErrorHandler(showStorageWarning);
+  if (_loadWarning) showStorageWarning(_loadWarning);
+  if (_storageIsMemory) {
+    showStorageWarning('Storage is unavailable (private mode?) — entries will not survive a refresh. Export your journal before closing this tab.');
+  }
   /* Service-worker update button (sw-update.js): hidden until a new
    * version is waiting. Lives in the header — the bottom nav is fixed
    * and would cover a body-end button. Guarded so the journal keeps
@@ -1679,11 +1861,13 @@ function init() {
   });
   $('import-btn').addEventListener('click', function () { doImport($('import-text').value); });
   $('sample-btn').addEventListener('click', function () {
-    if (Object.keys(store.bikes).length && !confirm('Load example data? This replaces your current journal — export first if you want to keep it.')) return;
-    store = sampleStore();
-    selectedCarbId = null;
+    var already = Object.keys(store.bikes).some(function (id) {
+      return store.bikes[id].name === 'Example 1990 Softail';
+    });
+    if (already) { toast('The example journal is already here.'); return; }
+    mergeSample(store, sampleStore());
     persist(); render();
-    toast('Example journal loaded. Delete it any time from Bikes & Carbs.');
+    toast('Example journal added alongside yours. Delete it any time from Bikes & Carbs.');
   });
   $('clear-btn').addEventListener('click', function () {
     if (confirm('Delete EVERYTHING in this journal? Export first if you want a backup.')) {
@@ -1747,6 +1931,9 @@ if (typeof module !== 'undefined' && module.exports) {
     effectiveSetup: effectiveSetup, entriesFor: entriesFor, entryDeltas: entryDeltas,
     logEntry: logEntry, deleteEntry: deleteEntry, deleteCarb: deleteCarb, deleteBike: deleteBike,
     validateImport: validateImport, exportJSON: exportJSON, sampleStore: sampleStore,
+    mergeSample: mergeSample, todayISO: todayISO, localDateISO: localDateISO,
+    isDateISO: isDateISO, fmtDate: fmtDate, STORAGE_KEY: STORAGE_KEY,
+    ELEVATION_MIN_FT: ELEVATION_MIN_FT, ELEVATION_MAX_FT: ELEVATION_MAX_FT,
     CV40_FACTORY: CV40_FACTORY, CV40_TUNING: CV40_TUNING, CHECKLISTS: CHECKLISTS,
     SS_SUPER_E_FACTORY: SS_SUPER_E_FACTORY, SS_SUPER_E_TUNING: SS_SUPER_E_TUNING,
     AZ_ZIP_ELEVATIONS: AZ_ZIP_ELEVATIONS, AZ_ELEVATION_SOURCE: AZ_ELEVATION_SOURCE,

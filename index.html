@@ -8,6 +8,7 @@
 <meta name="theme-color" content="#070709">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo+Narrow:wght@400;500;600;700&family=UnifrakturCook:wght@700&display=swap" rel="stylesheet">
@@ -21,6 +22,7 @@
 </header>
 
 <main>
+  <div id="storage-warning" class="storage-warning" role="alert" hidden></div>
   <div id="handoff-box"></div>
   <!-- JOURNAL -->
   <section id="view-journal" class="view active">
@@ -183,12 +185,12 @@
 </main>
 
 <nav class="bottomnav" aria-label="Sections">
-  <button class="navbtn active" data-view="journal">📖 Journal</button>
-  <button class="navbtn" data-view="wizard">🧭 Wizard</button>
+  <button class="navbtn active" data-view="journal">Journal</button>
+  <button class="navbtn" data-view="wizard">Wizard</button>
   <button class="navbtn" data-view="bikes">Bikes &amp; Carbs</button>
-  <button class="navbtn" data-view="reference">📐 CV40 Ref</button>
-  <button class="navbtn" data-view="checks">✅ Checklists</button>
-  <button class="navbtn" data-view="data">💾 Data</button>
+  <button class="navbtn" data-view="reference">CV40 Ref</button>
+  <button class="navbtn" data-view="checks">Checklists</button>
+  <button class="navbtn" data-view="data">Data</button>
 </nav>
 
 <div id="toast" class="toast" role="status"></div>

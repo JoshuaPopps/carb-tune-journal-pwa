@@ -410,7 +410,13 @@ var path = require('path');
 var _sw = fs.readFileSync(path.join(__dirname, 'sw.js'), 'utf8');
 var _html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
 var _appjs = fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8');
-check('sw.js caches v11', _sw.indexOf('carb-tune-journal-v11') >= 0);
+check('sw.js caches v12', _sw.indexOf('carb-tune-journal-v12') >= 0);
+check('sw.js activate deletes only this app\'s own caches',
+  _sw.indexOf("k.indexOf(CACHE_PREFIX) === 0 && k !== CACHE") >= 0);
+check('bottom nav is text-only (1990 house style, no emoji)',
+  !/[\u{1F300}-\u{1FAFF}\u2705]/u.test(_html.split('bottomnav')[1] || ''));
+check('index.html has the persistent storage-warning banner',
+  _html.indexOf('id="storage-warning"') >= 0);
 check('sw.js precaches sw-update.js', _sw.indexOf('sw-update.js') >= 0);
 check('sw.js precaches pg-parts-core.js', _sw.indexOf('pg-parts-core.js') >= 0);
 check('sw.js has the SKIP_WAITING message handler',
@@ -464,6 +470,91 @@ check('check dates format as Nov 24, 2026', app.formatCheckDate('2026-11-24') ==
 check('jet sizes stay local — the reference tables still carry them, not the core',
   app.CV40_FACTORY.some(function (s) { return s.label.indexOf('Main jet') >= 0 && s.value === '170'; }) &&
   core.getPrice('main-jet').name.indexOf('170') < 0);
+
+/* --- sweep v2 regressions: local dates, import coercion, elevation,
+ * sample merge, corrupt store --- */
+(function () {
+  var _origConsoleError = console.error; console.error = function () {};
+  try {
+  var evening = new Date(2026, 11, 11, 20, 30); /* local construction */
+  check('localDateISO uses the local calendar date',
+    app.localDateISO(evening) === '2026-12-11');
+  check('todayISO is the local date', app.todayISO() === app.localDateISO(new Date()));
+  check('handoff citation dates use local time, not UTC',
+    app.handoffCitation({
+      sentAt: evening.toISOString(),
+      payload: { treeTitle: 'T', topCause: 'C', test: 'x', fix: 'y', safeToRide: 'yes' }
+    }).indexOf('2026-12-11') >= 0);
+  check('fmtDate shows malformed dates raw',
+    app.fmtDate('2026-13-45') === '2026-13-45');
+  check('formatCheckDate guards bad months',
+    app.formatCheckDate('2026-13-01') === '2026-13-01');
+  /* Elevation: Death Valley and Pikes Peak both fit now. */
+  var es = app.emptyStore();
+  var eb = app.addBike(es, { name: 'Elev', elevation_ft: '-282' });
+  check('below-sea-level elevation accepted', eb.elevation_ft === -282);
+  app.setBikeElevation(es, eb.id, 14115, 'manual');
+  check('Pikes Peak elevation accepted', es.bikes[eb.id].elevation_ft === 14115);
+  throws('elevation beyond the widened range still rejected', function () {
+    app.setBikeElevation(es, eb.id, 15001, 'manual');
+  });
+  /* Import coercion: numeric strings become numbers, markup throws. */
+  var crafted = JSON.stringify({
+    bikes: { b1: { name: 'X', odometer: '61200', elevation_ft: '1152' } },
+    carbs: { c1: { bike_id: 'b1', model: 'Keihin CV40' } },
+    entries: [{ id: 'e1', carb_id: 'c1', num: '1', date: '2026-10-20',
+      mileage: '61230', changes: { main_jet: 190 }, conditions: { temp_f: '88' } }]
+  });
+  var imp = app.validateImport(crafted);
+  check('import coerces numeric strings to numbers',
+    imp.bikes.b1.odometer === 61200 && imp.bikes.b1.elevation_ft === 1152 &&
+    imp.entries[0].mileage === 61230 && imp.entries[0].num === 1 &&
+    imp.entries[0].conditions.temp_f === 88);
+  check('import stringifies setup values', imp.entries[0].changes.main_jet === '190');
+  var hostile = JSON.parse(crafted);
+  hostile.entries[0].mileage = '0 <img src=x onerror=alert(1)>';
+  throws('import rejects non-numeric mileage (no HTML smuggling)', function () {
+    app.validateImport(JSON.stringify(hostile));
+  });
+  var badDate = JSON.parse(crafted);
+  badDate.entries[0].date = '2026-13-45';
+  throws('import rejects a malformed entry date', function () {
+    app.validateImport(JSON.stringify(badDate));
+  });
+  /* Sample merge keeps the existing journal and remaps ids. */
+  var host = app.emptyStore();
+  var mine = app.addBike(host, { name: 'My Bike' });
+  var myCarb = app.addCarb(host, { bike_id: mine.id, model: 'Keihin CV40' });
+  app.mergeSample(host, app.sampleStore());
+  check('sample merge keeps existing bike and carb',
+    !!host.bikes[mine.id] && !!host.carbs[myCarb.id] &&
+    Object.keys(host.bikes).length === 2);
+  check('sample merge entries point at remapped carbs',
+    host.entries.length === 2 && host.entries.every(function (e) { return !!host.carbs[e.carb_id]; }));
+  /* Corrupt store quarantine + quota. */
+  function fakeStorage() {
+    var d = {};
+    return { _d: d,
+      getItem: function (k) { return k in d ? d[k] : null; },
+      setItem: function (k, v) { d[k] = String(v); },
+      removeItem: function (k) { delete d[k]; } };
+  }
+  var st = fakeStorage(); st._d[app.STORAGE_KEY] = '{broken';
+  var loaded = app.loadStore(st);
+  check('corrupt journal loads empty and quarantines the raw value',
+    Object.keys(loaded.bikes).length === 0 &&
+    st._d[app.STORAGE_KEY + '.corrupt'] === '{broken');
+  var full = fakeStorage();
+  full.setItem = function () { throw new Error('quota'); };
+  check('saveStore returns false on quota instead of throwing',
+    app.saveStore(app.emptyStore(), full) === false);
+  /* Wizard matching is word-boundary, not substring. */
+  check('S&S-style clone does not pull the Super E wizard',
+    app.wizardSteps('S&S-style clone') === app.GENERIC_WIZARD_STEPS);
+  check('S&S Super E still gets its wizard',
+    app.wizardSteps('S&S Super E') === app.SS_WIZARD_STEPS);
+} finally { console.error = _origConsoleError; }
+})();
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);
