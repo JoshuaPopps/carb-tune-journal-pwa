@@ -410,7 +410,7 @@ var path = require('path');
 var _sw = fs.readFileSync(path.join(__dirname, 'sw.js'), 'utf8');
 var _html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
 var _appjs = fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8');
-check('sw.js caches v13', _sw.indexOf('carb-tune-journal-v13') >= 0);
+check('sw.js caches v14', _sw.indexOf('carb-tune-journal-v14') >= 0);
 check('sw.js activate deletes only this app\'s own caches',
   _sw.indexOf("k.indexOf(CACHE_PREFIX) === 0 && k !== CACHE") >= 0);
 check('bottom nav is text-only (1990 house style, no emoji)',
