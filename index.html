@@ -152,7 +152,11 @@
   </section>
 
   <!-- DATA -->
-  <section id="view-data" class="view">
+  <section id="view-library" class="view">
+  <div data-library-search></div>
+</section>
+
+<section id="view-data" class="view">
     <h2>Your data</h2>
     <p class="muted">No account, no server, no sync. Your journal lives in this browser's local storage. Back it up with Export — one JSON file.</p>
     <p id="data-counts" class="card"></p>
@@ -190,12 +194,14 @@
   <button class="navbtn" data-view="bikes">Bikes &amp; Carbs</button>
   <button class="navbtn" data-view="reference">CV40 Ref</button>
   <button class="navbtn" data-view="checks">Checklists</button>
+  <button class="navbtn" data-view="library">Library</button>
   <button class="navbtn" data-view="data">Data</button>
 </nav>
 
 <div id="toast" class="toast" role="status"></div>
 <script src="sw-update.js"></script>
 <script src="pg-parts-core.js"></script>
+<script src="library-search.js"></script>
 <script src="app.js"></script>
 <script>
   if ('serviceWorker' in navigator) {
