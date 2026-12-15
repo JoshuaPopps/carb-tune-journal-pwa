@@ -1,5 +1,9 @@
 # carb-tune-journal-pwa
 ![carb-tune-journal-pwa screenshot](docs/screenshots/carb-tune-journal-pwa.png)
+## How to use
+
+**[Step-by-step walkthrough with pictures](docs/WALKTHROUGH.md)**
+
 
 
 A tuning logbook for carbureted motorcycles — as a phone app you install
