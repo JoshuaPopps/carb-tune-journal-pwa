@@ -1,4 +1,6 @@
 # carb-tune-journal-pwa
+![carb-tune-journal-pwa screenshot](docs/screenshots/carb-tune-journal-pwa.png)
+
 
 A tuning logbook for carbureted motorcycles — as a phone app you install
 from the browser. No app store, no account, no server.
