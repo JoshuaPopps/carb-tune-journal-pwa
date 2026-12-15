@@ -235,14 +235,14 @@ check('CV self-compensation note cites #99484-98 p.191',
   app.ALTITUDE_CORRECTION.cvNote.indexOf('#99484-98, p.191') >= 0);
 
 console.log('altitude advice (pure function)');
-var aUp = app.altitudeAdvice(1152, 6903);
-check('Glendale -> Flagstaff reads richer', aUp.status === 'richer' && aUp.deltaFt === 5751);
+var aUp = app.altitudeAdvice(1086, 6903);
+check('Phoenix -> Flagstaff reads richer', aUp.status === 'richer' && aUp.deltaFt === 5817);
 check('richer advice says smaller jets may be required, intermediate first',
   aUp.jetAction.indexOf('smaller jets') >= 0 && aUp.jetAction.indexOf('intermediate jet first') >= 0);
 check('richer advice says mixture screw first', aUp.firstAction.indexOf('mixture screw first') >= 0);
-var aDown = app.altitudeAdvice(6903, 1152);
-check('Flagstaff -> Glendale reads leaner, larger jets', aDown.status === 'leaner' && aDown.jetAction.indexOf('larger jets') >= 0);
-check('same elevation reads same', app.altitudeAdvice(1152, 1200).status === 'same');
+var aDown = app.altitudeAdvice(6903, 1086);
+check('Flagstaff -> Phoenix reads leaner, larger jets', aDown.status === 'leaner' && aDown.jetAction.indexOf('larger jets') >= 0);
+check('same elevation reads same', app.altitudeAdvice(1086, 1200).status === 'same');
 check('missing elevation reads unknown', app.altitudeAdvice(null, 6903).status === 'unknown');
 
 console.log('weather correction table (direction only — no invented jet sizes)');
@@ -268,17 +268,17 @@ check('rules tie the three factors together through air density (ER_243 §33)',
   app.WEATHER_CORRECTION.rules.some(function (r) { return r.body.indexOf('air density') >= 0 && r.body.indexOf('ER_243 §33') >= 0; }));
 
 console.log('Arizona ZIP elevations');
-check('85302 Glendale 1,152 ft', (function () { var z = app.lookupZipElevation('85302'); return z && z.town === 'Glendale' && z.ft === 1152; })());
+check('85004 Phoenix 1,086 ft', (function () { var z = app.lookupZipElevation('85004'); return z && z.town === 'Phoenix' && z.ft === 1086; })());
 check('86001 Flagstaff 6,903 ft', (function () { var z = app.lookupZipElevation('86001'); return z && z.town === 'Flagstaff' && z.ft === 6903; })());
 check('86336 Sedona 4,350 ft', (function () { var z = app.lookupZipElevation('86336'); return z && z.ft === 4350; })());
 check('unknown ZIP returns null', app.lookupZipElevation('99999') === null);
-check('ZIP lookup tolerates spaces/dashes', (function () { var z = app.lookupZipElevation(' 85302-1234 '); return z && z.ft === 1152; })());
-check('ZIP table has 18 Arizona towns', Object.keys(app.AZ_ZIP_ELEVATIONS).length === 18);
+check('ZIP lookup tolerates spaces/dashes', (function () { var z = app.lookupZipElevation(' 85004-1234 '); return z && z.ft === 1086; })());
+check('ZIP table has 17 Arizona towns', Object.keys(app.AZ_ZIP_ELEVATIONS).length === 17);
 
 console.log('per-bike elevation storage');
 var t5 = app.emptyStore();
-var b5 = app.addBike(t5, { name: 'Elev Bike', elevation_ft: '1152', elevation_source: 'zip:85302' });
-check('bike stores elevation + source at add', b5.elevation_ft === 1152 && b5.elevation_source === 'zip:85302');
+var b5 = app.addBike(t5, { name: 'Elev Bike', elevation_ft: '1086', elevation_source: 'zip:85004' });
+check('bike stores elevation + source at add', b5.elevation_ft === 1086 && b5.elevation_source === 'zip:85004');
 app.setBikeElevation(t5, b5.id, 6903, 'zip:86001');
 check('setBikeElevation updates ft + source', t5.bikes[b5.id].elevation_ft === 6903 && t5.bikes[b5.id].elevation_source === 'zip:86001');
 throws('elevation "high" rejected', function () { app.setBikeElevation(t5, b5.id, 'high', 'manual'); });
@@ -289,9 +289,9 @@ var _threw = false;
 try { app.addBike(t5, { name: 'Bad Elev Bike', elevation_ft: 'nope' }); } catch (e) { _threw = true; }
 check('bike with bad elevation is rejected and not half-added',
   _threw && Object.keys(t5.bikes).length === _before);
-check('sample bike carries Glendale elevation 1152',
+check('sample bike carries Phoenix elevation 1086',
   (function () { var b = Object.keys(s.bikes).map(function (id) { return s.bikes[id]; })[0];
-    return b.elevation_ft === 1152 && b.elevation_source === 'zip:85302'; })());
+    return b.elevation_ft === 1086 && b.elevation_source === 'zip:85004'; })());
 var exp5 = app.exportJSON(t5);
 var back5 = app.validateImport(exp5);
 check('elevation survives export/import', back5.bikes[b5.id].elevation_ft === 6903);
@@ -410,7 +410,7 @@ var path = require('path');
 var _sw = fs.readFileSync(path.join(__dirname, 'sw.js'), 'utf8');
 var _html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
 var _appjs = fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8');
-check('sw.js caches v15', _sw.indexOf('carb-tune-journal-v15') >= 0);
+check('sw.js caches v16', _sw.indexOf('carb-tune-journal-v16') >= 0);
 check('sw.js activate deletes only this app\'s own caches',
   _sw.indexOf("k.indexOf(CACHE_PREFIX) === 0 && k !== CACHE") >= 0);
 check('bottom nav is text-only (1990 house style, no emoji)',

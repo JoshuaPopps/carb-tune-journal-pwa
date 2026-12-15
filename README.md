@@ -1,10 +1,4 @@
 # carb-tune-journal-pwa
-![carb-tune-journal-pwa screenshot](docs/screenshots/carb-tune-journal-pwa.png)
-## How to use
-
-**[Step-by-step walkthrough with pictures](docs/WALKTHROUGH.md)**
-
-
 
 A tuning logbook for carbureted motorcycles — as a phone app you install
 from the browser. No app store, no account, no server.
@@ -194,7 +188,7 @@ the diagnostics app's carb flow: `ALTITUDE_CORRECTION`,
 `app.js` — direction only, no invented numbers.
 
 **Elevation per bike** — home elevation is stored on the bike
-record (with its source: `manual`, `zip:85302`, or `gps`), so it
+record (with its source: `manual`, `zip:85004`, or `gps`), so it
 survives export/import and works offline. Three ways to set it:
 type the number, look up an Arizona ZIP (18 towns, town-centre
 elevations from the Arizona Office of Tourism city-elevation list —
@@ -379,3 +373,7 @@ and a local static-server check that every asset serves.
 ## License
 
 MIT. Do whatever you want with it — it's a garage tool.
+
+## Disclaimer
+
+Independent project. Not affiliated with or endorsed by Harley-Davidson, S&S Cycle, Keihin, or Clymer. All trademarks belong to their owners.

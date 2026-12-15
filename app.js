@@ -687,7 +687,7 @@ function mergeSample(store, sample) {
 
 function sampleStore() {
   var s = emptyStore();
-  var bike = addBike(s, { name: 'Example 1990 Softail', year: '1990', make: 'Harley-Davidson', model: 'Heritage Softail', odometer: '61200', notes: 'Example data only — delete it and add your own bike.', elevation_ft: '1152', elevation_source: 'zip:85302' });
+  var bike = addBike(s, { name: 'Example 1990 Softail', year: '1990', make: 'Harley-Davidson', model: 'Heritage Softail', odometer: '61200', notes: 'Example data only — delete it and add your own bike.', elevation_ft: '1086', elevation_source: 'zip:85004' });
   var genuine = addCarb(s, { bike_id: bike.id, model: 'Keihin CV40', nickname: 'Genuine CV40', status: 'on-bike' });
   addCarb(s, { bike_id: bike.id, model: 'Keihin CV40 (clone)', nickname: 'Clone CV40', status: 'parts-donor' });
   setBaseline(s, genuine.id, { main_jet: '185', pilot_jet: '45', float_height: '0.413-0.453 in.' }, 'Example bike tuned setup — 185 main / 45 pilot is tuned, NOT factory (factory 49-state is 170 / 42). Float range from the 1984-1999 Softail Repair Manual (secondary - 1990 factory manual not in library)');
@@ -850,7 +850,6 @@ var AZ_ZIP_ELEVATIONS = {
   '85132': { town: 'Florence', ft: 1489 },
   '85251': { town: 'Scottsdale', ft: 1257 },
   '85281': { town: 'Tempe', ft: 1181 },
-  '85302': { town: 'Glendale', ft: 1152 },
   '85337': { town: 'Gila Bend', ft: 735 },
   '85364': { town: 'Yuma', ft: 141 },
   '85621': { town: 'Nogales', ft: 3832 },
@@ -1206,7 +1205,7 @@ function renderBikes() {
       (b.notes ? ' · ' + esc(b.notes) : '') + '</div>' +
       '<div class="elevrow"><b>Home elevation:</b> ' + elev +
       ' <span class="muted">— the elevation the bike is jetted for. Saved on the bike, so it works offline.</span>' +
-      '<div class="grid"><label>Elevation (ft)<input type="number" id="elev-' + esc(b.id) + '" value="' + (b.elevation_ft != null ? esc(Number(b.elevation_ft)) : '') + '" inputmode="numeric" placeholder="e.g. 1152"></label>' +
+      '<div class="grid"><label>Elevation (ft)<input type="number" id="elev-' + esc(b.id) + '" value="' + (b.elevation_ft != null ? esc(Number(b.elevation_ft)) : '') + '" inputmode="numeric" placeholder="e.g. 1086"></label>' +
       '<label>ZIP lookup<input type="text" id="zip-' + esc(b.id) + '" inputmode="numeric" placeholder="e.g. 86001"></label></div>' +
       '<button class="secondary" data-elev-save="' + esc(b.id) + '">Save elevation</button>' +
       '<button class="secondary" data-elev-zip="' + esc(b.id) + '">Look up ZIP</button>' +

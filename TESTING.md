@@ -63,16 +63,16 @@ Run from the app directory against Node 24:
   decimal jet-size number; rules carry the 7,000 ft S&S test-rider
   note, higher = richer / smaller jets, intermediate jet changed
   first; CV note cites #99484-98 p.191. `altitudeAdvice` reads richer
-  Glendale → Flagstaff (+5,751 ft, smaller jets, intermediate first,
+  Phoenix → Flagstaff (+5,817 ft, smaller jets, intermediate first,
   mixture screw first) and leaner on the way down; under 500 ft
   reads "same"; missing elevation reads "unknown".
-- **Arizona ZIP elevations (Nov 2026):** 85302 Glendale 1,152 ft,
+- **Arizona ZIP elevations (Nov 2026):** 85004 Phoenix 1,086 ft,
   86001 Flagstaff 6,903 ft, 86336 Sedona 4,350 ft; unknown ZIP
-  returns null; lookup tolerates spaces/dashes; table has 18 towns.
+  returns null; lookup tolerates spaces/dashes; table has 17 towns.
 - **Per-bike elevation storage (Nov 2026):** stored at add with its
   source; `setBikeElevation` validates (rejects non-numbers, >14,000,
   unknown bikes) and a bad elevation leaves no half-added bike;
-  sample bike carries Glendale 1,152 ft; elevation and wizard state
+  sample bike carries Phoenix 1,086 ft; elevation and wizard state
   survive export/import; CLI-shaped imports without the new keys
   still work.
 - **Weather correction table (Nov 2026):** flagged
