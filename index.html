@@ -8,10 +8,18 @@
 <meta name="theme-color" content="#070709">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
-<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<style>html{background:#070709}.pg-splash{position:fixed;inset:0;background:#070709;z-index:999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px}</style>
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="polish.css">
 </head>
-<body>
+<body data-pg-app="carb-tune-journal">
+<div class="pg-splash" data-pg-splash aria-hidden="true">
+  <img src="icons/icon-192.png" alt="" width="96" height="96">
+  <div class="pg-splash-name">Carb Tune Journal</div>
+</div>
+<noscript><style>.pg-splash{display:none}</style></noscript>
+
 <header class="top">
   <p class="eyebrow">garage logbook — shop note no. 1</p>
   <h1>Carb Tune Journal</h1>
@@ -210,6 +218,8 @@
 <script src="sw-update.js"></script>
 <script src="pg-parts-core.js"></script>
 <script src="library-search.js"></script>
+<script src="polish.js"></script>
+<script src="bike-hero.js"></script>
 <script src="app.js"></script>
 <script>
   if ('serviceWorker' in navigator) {
