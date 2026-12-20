@@ -1,6 +1,6 @@
 /* Carb Tune Journal service worker — app-shell cache so the journal
  * works offline in the garage. Version the cache name on release. */
-var CACHE = 'carb-tune-journal-v23';
+var CACHE = 'carb-tune-journal-v24';
 var CACHE_PREFIX = 'carb-tune-journal-';
 var ASSETS = [
   './bike-profile.js',
@@ -8,7 +8,7 @@ var ASSETS = [
   './bike-art.js',
   './bike-picker.js',
   './polish.css', './polish.js', './bike-hero.js',
-  './', './index.html', './styles.css', './app.js', './library-search.js', './sw-update.js',
+  './', './styles.css', './app.js', './library-search.js', './sw-update.js',
   './pg-parts-core.js',
   './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png'
@@ -41,7 +41,9 @@ self.addEventListener('fetch', function (event) {
   if (event.request.method !== 'GET') return;
   event.respondWith(
     caches.match(event.request, { ignoreSearch: true }).then(function (cached) {
-      return cached || fetch(event.request);
+      return cached || fetch(event.request).catch(function () {
+        return event.request.mode === 'navigate' ? caches.match('./', { ignoreSearch: true }) : Response.error();
+      });
     })
   );
 });
