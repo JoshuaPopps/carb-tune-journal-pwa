@@ -410,7 +410,7 @@ var path = require('path');
 var _sw = fs.readFileSync(path.join(__dirname, 'sw.js'), 'utf8');
 var _html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
 var _appjs = fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8');
-check('sw.js caches v20', _sw.indexOf('carb-tune-journal-v20') >= 0);
+check('sw.js caches v21', _sw.indexOf('carb-tune-journal-v22') >= 0);
 check('index.html makes no Google Fonts request (fonts bundled locally)',
   _html.indexOf('fonts.googleapis.com') < 0 && _html.indexOf('fonts.gstatic.com') < 0);
 check('styles.css embeds bundled @font-face fonts',
