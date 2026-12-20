@@ -386,3 +386,25 @@ a:hover { color: var(--ink); }
   padding: 10px 12px; margin: 12px 0; color: var(--accent-bright, #c9a6ff);
   background: rgba(157, 107, 255, .12);
 }
+
+/* Calm nav (Dec 20, 2026): primary tabs + More. Secondary tabs live
+   behind More so the first screen offers fewer, clearer choices. */
+.bottomnav, .nav { flex-wrap: wrap; }
+.nav-secondary { display: none !important; }
+.bottomnav.more-open .nav-secondary, .nav.more-open .nav-secondary {
+  display: block !important; order: -1; flex: 1 1 22%; min-height: 48px; }
+.morebtn { flex: 1; min-height: 48px; background: none; border: none;
+  color: var(--muted, #9a9aa6); cursor: pointer;
+  font: 700 .85rem/1.2 "Archivo Narrow", "Arial Narrow", system-ui, sans-serif;
+  letter-spacing: .06em; text-transform: uppercase; padding: 10px 4px; }
+.morebtn.active { color: var(--accent-bright, #c4a6ff); }
+
+/* Onboarding (Dec 20, 2026): bike first, two clear choices, no empty form. */
+.onboard { padding: 18px; background: var(--panel); border: 1px solid var(--accent);
+  box-shadow: var(--shadow), var(--glow); margin: 0 0 18px; }
+.onboard h2 { margin-top: 0; }
+.onboard .onboard-btns { display: grid; gap: 12px; margin-top: 14px; }
+.onboard button { min-height: 60px; font-size: 1.1rem; }
+
+/* Onboarding: empty selects stay out of the way. */
+label[hidden] { display: none !important; }

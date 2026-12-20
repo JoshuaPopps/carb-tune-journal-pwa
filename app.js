@@ -686,13 +686,16 @@ function mergeSample(store, sample) {
 }
 
 function sampleStore() {
+  /* One demo bike only (Dec 20, 2026): a generic 1995 Harley-Davidson
+     Fat Boy with the stock Keihin CV40 at the published factory
+     baseline — 49-state main 170 / pilot 42, float 0.413-0.453 in
+     (Softail Service Manual #99482-98, Sec. 4). No personal jetting. */
   var s = emptyStore();
-  var bike = addBike(s, { name: 'Example 1990 Softail', year: '1990', make: 'Harley-Davidson', model: 'Heritage Softail', odometer: '61200', notes: 'Example data only — delete it and add your own bike.', elevation_ft: '1086', elevation_source: 'zip:85004' });
-  var genuine = addCarb(s, { bike_id: bike.id, model: 'Keihin CV40', nickname: 'Genuine CV40', status: 'on-bike' });
-  addCarb(s, { bike_id: bike.id, model: 'Keihin CV40 (clone)', nickname: 'Clone CV40', status: 'parts-donor' });
-  setBaseline(s, genuine.id, { main_jet: '185', pilot_jet: '45', float_height: '0.413-0.453 in.' }, 'Example bike tuned setup — 185 main / 45 pilot is tuned, NOT factory (factory 49-state is 170 / 42). Float range from the 1984-1999 Softail Repair Manual (secondary - 1990 factory manual not in library)');
-  logEntry(s, { carb_id: genuine.id, date: '2026-10-20', mileage: '61230', changes: { accel_pump: 'rebuilt: new diaphragm and spring' }, ran: { idle: 'steady, no stumble off idle' }, conditions: { temp_f: '88' }, notes: 'pump was leaking at the diaphragm' });
-  logEntry(s, { carb_id: genuine.id, date: '2026-10-21', mileage: '61245', changes: { main_jet: '190' }, ran: { cruise: 'slight surge at 55 mph, trying one size up', wot: 'pulls clean', plug: 'eggshell/off-white' }, conditions: {}, notes: '' });
+  var bike = addBike(s, { name: '1995 Harley-Davidson Fat Boy (demo)', year: '1995', make: 'Harley-Davidson', model: 'Fat Boy', odometer: '30000', notes: 'Demo bike — delete it and add your own.', elevation_ft: '1000', elevation_source: 'demo example' });
+  var carb = addCarb(s, { bike_id: bike.id, model: 'Keihin CV40', nickname: 'Stock CV40', status: 'on-bike' });
+  setBaseline(s, carb.id, { main_jet: '170', pilot_jet: '42', float_height: '0.413-0.453 in.' }, 'Factory baseline — Softail Service Manual #99482-98, Sec. 4 (49-state main 170 / pilot 42).');
+  logEntry(s, { carb_id: carb.id, date: '2026-10-20', mileage: '30030', changes: { accel_pump: 'rebuilt: new diaphragm and spring' }, ran: { idle: 'steady, no stumble off idle' }, conditions: { temp_f: '88' }, notes: 'demo entry — pump was leaking at the diaphragm' });
+  logEntry(s, { carb_id: carb.id, date: '2026-10-21', mileage: '30045', changes: { main_jet: '175' }, ran: { cruise: 'slight surge at 55 mph, trying one size up', wot: 'pulls clean', plug: 'eggshell/off-white' }, conditions: {}, notes: 'demo entry' });
   return s;
 }
 
@@ -1141,11 +1144,24 @@ function renderJournal() {
   var carb = selectedCarbId ? store.carbs[selectedCarbId] : null;
   var cur = $('journal-current');
   var hist = $('journal-history');
+  var onboard = $('onboard');
+  var logForm = $('log-form');
+  var logHead = $('log-head');
+  var carbLabel = $('journal-carb-label');
   if (!carb) {
-    cur.innerHTML = '<p class="muted">No carburetors tracked yet. Go to <b>Bikes &amp; Carbs</b>, add a bike, add its carb, and set the factory baseline (source required).</p>';
+    if (onboard) onboard.hidden = false;
+    if (carbLabel) carbLabel.hidden = true;
+    if (logForm) logForm.hidden = true;
+    if (logHead) logHead.hidden = true;
+    cur.hidden = true;
     hist.innerHTML = '';
     return;
   }
+  if (onboard) onboard.hidden = true;
+  if (carbLabel) carbLabel.hidden = false;
+  if (logForm) logForm.hidden = false;
+  if (logHead) logHead.hidden = false;
+  cur.hidden = false;
   var setup = effectiveSetup(store, carb.id);
   var base = (carb.baseline && carb.baseline.specs) || {};
   var rows = SETUP_FIELDS.map(function (pair) {
@@ -1861,12 +1877,12 @@ function init() {
   $('import-btn').addEventListener('click', function () { doImport($('import-text').value); });
   $('sample-btn').addEventListener('click', function () {
     var already = Object.keys(store.bikes).some(function (id) {
-      return store.bikes[id].name === 'Example 1990 Softail';
+      return store.bikes[id].name === '1995 Harley-Davidson Fat Boy (demo)';
     });
-    if (already) { toast('The example journal is already here.'); return; }
+    if (already) { toast('The demo Fat Boy is already here.'); return; }
     mergeSample(store, sampleStore());
     persist(); render();
-    toast('Example journal added alongside yours. Delete it any time from Bikes & Carbs.');
+    toast('Demo Fat Boy added alongside yours. Delete it any time from Bikes & Carbs.');
   });
   $('clear-btn').addEventListener('click', function () {
     if (confirm('Delete EVERYTHING in this journal? Export first if you want a backup.')) {
@@ -1896,10 +1912,13 @@ function init() {
      * elevation — only when the field is empty, so a typed value
      * is never overwritten. */
     var altInput = $('log-altitude_ft');
-    if (altInput && !altInput.value && v) {
+    if (altInput && v && (!altInput.value || altInput.value === altInput.dataset.prefill)) {
       var c = store.carbs[v];
       var bk = c && store.bikes[c.bike_id];
-      if (bk && bk.elevation_ft != null) altInput.value = bk.elevation_ft;
+      if (bk && bk.elevation_ft != null) {
+        altInput.value = bk.elevation_ft;
+        altInput.dataset.prefill = String(bk.elevation_ft);
+      }
     }
   };
   var origRender = render;

@@ -23,13 +23,23 @@
   <div id="handoff-box"></div>
   <!-- JOURNAL -->
   <section id="view-journal" class="view active">
-    <label>Carburetor
+    <label id="journal-carb-label">Carburetor
       <select id="journal-carb"></select>
     </label>
 
+
+    <div class="onboard" id="onboard" hidden>
+      <h2>Start with your bike</h2>
+      <p>Add your bike and its carb, set the factory baseline, then log every jet change and how it ran. No more guessing what&rsquo;s in there.</p>
+      <div class="onboard-btns">
+        <button type="button" class="primary" id="onboard-add">Add my bike &amp; carb</button>
+        <button type="button" class="secondary" id="onboard-demo">Try the demo Fat Boy first</button>
+      </div>
+      <p class="muted">The demo is a generic 1995 Harley-Davidson Fat Boy at the factory CV40 baseline. Delete it whenever you like.</p>
+    </div>
     <div id="journal-current" class="card"></div>
 
-    <h2>Log a change</h2>
+    <h2 id="log-head">Log a change</h2>
     <form id="log-form" class="card"></form>
 
     <h2>History</h2>
@@ -56,14 +66,14 @@
     <h3>Add a bike</h3>
     <form id="bike-form" class="card">
       <div class="grid">
-        <label>Name<input type="text" id="bike-name" required placeholder="e.g. Example 1990 Softail"></label>
-        <label>Year<input type="text" id="bike-year" inputmode="numeric" placeholder="1990"></label>
+        <label>Name<input type="text" id="bike-name" required placeholder="e.g. 1995 Fat Boy"></label>
+        <label>Year<input type="text" id="bike-year" inputmode="numeric" placeholder="1995"></label>
         <label>Make<input type="text" id="bike-make" placeholder="Harley-Davidson"></label>
-        <label>Model<input type="text" id="bike-model" placeholder="Heritage Softail"></label>
+        <label>Model<input type="text" id="bike-model" placeholder="Fat Boy"></label>
         <label>Odometer (mi)<input type="number" id="bike-odometer" inputmode="numeric"></label>
         <label>Home elevation (ft)<input type="number" id="bike-elevation" inputmode="numeric" placeholder="e.g. 1152"></label>
       </div>
-      <p class="muted">Home elevation is the elevation the bike is jetted for — the wizard and the altitude advice measure from it. Glendale is about 1,152 ft. Leave it blank and set it later from the bike's card (type it, look up an Arizona ZIP, or read the GPS).</p>
+      <p class="muted">Home elevation is the elevation the bike is jetted for — the wizard and the altitude advice measure from it. Phoenix is about 1,086 ft. Leave it blank and set it later from the bike's card (type it, look up an Arizona ZIP, or read the GPS).</p>
       <label>Notes<textarea id="bike-notes" rows="2"></textarea></label>
       <button type="submit" class="primary">Add bike</button>
     </form>
@@ -115,7 +125,7 @@
     <div id="ref-tuning"></div>
 
     <h3><span class="badge stock">FACTORY</span> S&amp;S Super E reference</h3>
-    <p class="muted">S&amp;S Super E "Shorty" — the carb on the 1995 Fat Boy. Stock settings and tuning order from S&amp;S's own instruction sheets. Jetting is a starting point only — S&amp;S says so themselves: re-jet for best performance on your bike.</p>
+    <p class="muted">S&amp;S Super E "Shorty" — a common Evo swap. The demo Fat Boy runs the stock Keihin CV40; this section covers the Super E if yours has one. Stock settings and tuning order from S&amp;S's own instruction sheets. Jetting is a starting point only — S&amp;S says so themselves: re-jet for best performance on your bike.</p>
     <table class="setup"><tbody id="ref-super-e"></tbody></table>
     <p class="source">Source: S&amp;S Super E &amp; G Quick Tuning Guide #510-0245, Installation &amp; Jetting Instructions #51-1012, Fuel Line Conversion Kit #510-0279.</p>
 
@@ -179,7 +189,7 @@
     <div class="card">
       <h3>Try it out</h3>
       <p class="muted">Loads an example journal (example bike, example numbers) so you can see the history deltas and STOCK / ≠ stock badges before entering your own bike.</p>
-      <button id="sample-btn" class="secondary">Load example data</button>
+      <button id="sample-btn" class="secondary">Load the demo Fat Boy</button>
       <button id="clear-btn" class="danger">Delete everything</button>
     </div>
   </section>
@@ -189,10 +199,11 @@
   <button class="navbtn active" data-view="journal">Journal</button>
   <button class="navbtn" data-view="wizard">Wizard</button>
   <button class="navbtn" data-view="bikes">Bikes &amp; Carbs</button>
-  <button class="navbtn" data-view="reference">CV40 Ref</button>
-  <button class="navbtn" data-view="checks">Checklists</button>
-  <button class="navbtn" data-view="library">Library</button>
-  <button class="navbtn" data-view="data">Data</button>
+  <button class="nav-secondary navbtn" data-view="reference">CV40 Ref</button>
+  <button class="nav-secondary navbtn" data-view="checks">Checklists</button>
+  <button class="nav-secondary navbtn" data-view="library">Library</button>
+  <button class="nav-secondary navbtn" data-view="data">Data</button>
+  <button type="button" class="morebtn" id="nav-more" aria-expanded="false">More</button>
 </nav>
 
 <div id="toast" class="toast" role="status"></div>
@@ -208,5 +219,47 @@
   }
 </script>
 <footer><p class="disclaimer">Independent project. Not affiliated with or endorsed by Harley-Davidson, S&S Cycle, Keihin, or Clymer. All trademarks belong to their owners.</p></footer>
+
+<script>
+/* More-nav: secondary tabs behind one More button. Picking one closes
+   the row and the More button carries its name, so you can always see
+   where you are. No tab or view is removed. */
+(function () {
+  var nav = document.querySelector('.bottomnav, .nav');
+  var more = document.getElementById('nav-more');
+  if (!nav || !more) return;
+  function sync() {
+    var active = nav.querySelector('.nav-secondary.active');
+    more.textContent = active ? 'More \u00b7 ' + active.textContent.trim() : 'More';
+    more.classList.toggle('active', !!active);
+    more.setAttribute('aria-expanded', nav.classList.contains('more-open') ? 'true' : 'false');
+  }
+  more.addEventListener('click', function () {
+    nav.classList.toggle('more-open'); sync();
+  });
+  nav.querySelectorAll('button:not(#nav-more)').forEach(function (b) {
+    b.addEventListener('click', function () {
+      nav.classList.remove('more-open');
+      setTimeout(sync, 0);
+    });
+  });
+  sync();
+})();
+</script>
+
+<script>
+(function () {
+  var add = document.getElementById('onboard-add');
+  var demo = document.getElementById('onboard-demo');
+  if (add) add.addEventListener('click', function () {
+    document.querySelector('[data-view="bikes"]').click();
+    var name = document.getElementById('bike-name');
+    if (name) name.focus();
+  });
+  if (demo) demo.addEventListener('click', function () {
+    document.getElementById('sample-btn').click();
+  });
+})();
+</script>
 </body>
 </html>

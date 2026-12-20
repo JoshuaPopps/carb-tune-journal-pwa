@@ -15,18 +15,18 @@ function throws(name, fn) {
 
 console.log('sample journal (mirrors the README walkthrough)');
 var s = app.sampleStore();
-check('sample has 1 bike, 2 carbs, 2 entries',
-  Object.keys(s.bikes).length === 1 && Object.keys(s.carbs).length === 2 && s.entries.length === 2);
+check('sample has 1 demo bike, 1 carb, 2 entries',
+  Object.keys(s.bikes).length === 1 && Object.keys(s.carbs).length === 1 && s.entries.length === 2);
 var genuine = Object.keys(s.carbs).map(function (id) { return s.carbs[id]; })
-  .filter(function (c) { return c.nickname === 'Genuine CV40'; })[0];
+  .filter(function (c) { return c.nickname === 'Stock CV40'; })[0];
 var setup = app.effectiveSetup(s, genuine.id);
-check('current main jet folded to 190', setup.main_jet === '190', setup.main_jet);
-check('pilot still stock 45', setup.pilot_jet === '45');
+check('current main jet folded to 175', setup.main_jet === '175', setup.main_jet);
+check('pilot still factory 42', setup.pilot_jet === '42');
 check('float still baseline range', setup.float_height === '0.413-0.453 in.');
 var e2 = s.entries.filter(function (e) { return e.num === 2; })[0];
 var d = app.entryDeltas(s, e2);
-check('entry #2 delta is main 185 -> 190',
-  d.length === 1 && d[0].key === 'main_jet' && d[0].from === '185' && d[0].to === '190',
+check('entry #2 delta is main 170 -> 175',
+  d.length === 1 && d[0].key === 'main_jet' && d[0].from === '170' && d[0].to === '175',
   JSON.stringify(d));
 
 console.log('validation');
@@ -61,7 +61,7 @@ throws('import pointing at missing bike rejected', function () {
 console.log('entry numbers are never reused');
 var t2 = app.sampleStore();
 var g2 = Object.keys(t2.carbs).map(function (id) { return t2.carbs[id]; })
-  .filter(function (c) { return c.nickname === 'Genuine CV40'; })[0];
+  .filter(function (c) { return c.nickname === 'Stock CV40'; })[0];
 var last = t2.entries.filter(function (e) { return e.carb_id === g2.id; }).pop();
 app.deleteEntry(t2, last.id);
 var res = app.logEntry(t2, { carb_id: g2.id, changes: { main_jet: '180' }, notes: '' });
@@ -81,8 +81,8 @@ console.log('export / import round-trip + CLI compatibility');
 var exported = app.exportJSON(s);
 var back = app.validateImport(exported);
 var backGenuine = Object.keys(back.carbs).map(function (id) { return back.carbs[id]; })
-  .filter(function (c) { return c.nickname === 'Genuine CV40'; })[0];
-check('round-trip keeps effective setup', app.effectiveSetup(back, backGenuine.id).main_jet === '190');
+  .filter(function (c) { return c.nickname === 'Stock CV40'; })[0];
+check('round-trip keeps effective setup', app.effectiveSetup(back, backGenuine.id).main_jet === '175');
 /* A CLI data.json has no nextNum/checks keys — import must still work. */
 var cliShaped = { bikes: s.bikes, carbs: s.carbs, entries: s.entries };
 var cliBack = app.validateImport(JSON.stringify(cliShaped));
@@ -208,7 +208,7 @@ check('wizard is case-insensitive on model', app.wizardSteps('s&s super e').leng
 console.log('wizard progress recording');
 var t4 = app.sampleStore();
 var g4 = Object.keys(t4.carbs).map(function (id) { return t4.carbs[id]; })
-  .filter(function (c) { return c.nickname === 'Genuine CV40'; })[0];
+  .filter(function (c) { return c.nickname === 'Stock CV40'; })[0];
 check('wizard starts 0/6 on the CV40', (function () { var p = app.wizardProgress(t4, g4.id); return p.done === 0 && p.total === 6; })());
 app.recordWizardOutcome(t4, g4.id, 'cv-mixture', 'done', '');
 check('recording one step reads 1/6', app.wizardProgress(t4, g4.id).done === 1);
@@ -289,9 +289,9 @@ var _threw = false;
 try { app.addBike(t5, { name: 'Bad Elev Bike', elevation_ft: 'nope' }); } catch (e) { _threw = true; }
 check('bike with bad elevation is rejected and not half-added',
   _threw && Object.keys(t5.bikes).length === _before);
-check('sample bike carries Phoenix elevation 1086',
+check('demo bike elevation is a labelled example, not personal',
   (function () { var b = Object.keys(s.bikes).map(function (id) { return s.bikes[id]; })[0];
-    return b.elevation_ft === 1086 && b.elevation_source === 'zip:85004'; })());
+    return b.elevation_ft === 1000 && b.elevation_source === 'demo example'; })());
 var exp5 = app.exportJSON(t5);
 var back5 = app.validateImport(exp5);
 check('elevation survives export/import', back5.bikes[b5.id].elevation_ft === 6903);
@@ -310,7 +310,7 @@ function exampleHandoff(overrides) {
   var h = {
     format: 'pocket-garage-handoff', version: 1, kind: 'diagnosis-to-carb',
     sentAt: '2026-11-24T18:00:00.000Z', from: 'evo-diagnostic',
-    bike: { rosterKey: 'b2', name: '1990 Softail' },
+    bike: { rosterKey: 'b1', name: '1995 Harley-Davidson Fat Boy (demo)' },
     payload: {
       treeId: 'carb-running', treeTitle: 'Running rich / poor idle',
       topCause: 'Pilot jet too large',
@@ -356,7 +356,7 @@ throws('oversize handoff rejected', function () {
 check('sample bike resolves by name match (no pin yet)',
   (function () { var r = app.resolvePocketHandoffBike(s, _ho); return r.status === 'matched' && r.via === 'name'; })());
 var _sb = Object.keys(s.bikes)[0];
-app.pinPocketRosterKey(s, 'b2', _sb);
+app.pinPocketRosterKey(s, 'b1', _sb);
 check('after pinning, the same handoff resolves by roster key',
   app.resolvePocketHandoffBike(s, _ho).via === 'roster');
 check('resolution carries the bike id to apply against',
@@ -410,7 +410,7 @@ var path = require('path');
 var _sw = fs.readFileSync(path.join(__dirname, 'sw.js'), 'utf8');
 var _html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
 var _appjs = fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8');
-check('sw.js caches v17', _sw.indexOf('carb-tune-journal-v17') >= 0);
+check('sw.js caches v17', _sw.indexOf('carb-tune-journal-v18') >= 0);
 check('index.html makes no Google Fonts request (fonts bundled locally)',
   _html.indexOf('fonts.googleapis.com') < 0 && _html.indexOf('fonts.gstatic.com') < 0);
 check('styles.css embeds bundled @font-face fonts',
