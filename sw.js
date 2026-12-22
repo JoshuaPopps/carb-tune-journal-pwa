@@ -1,6 +1,6 @@
 /* Carb Tune Journal service worker — app-shell cache so the journal
  * works offline in the garage. Version the cache name on release. */
-var CACHE = 'carb-tune-journal-v24';
+var CACHE = 'carb-tune-journal-v25';
 var CACHE_PREFIX = 'carb-tune-journal-';
 var ASSETS = [
   './bike-profile.js',

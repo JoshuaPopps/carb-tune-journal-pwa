@@ -1451,7 +1451,7 @@ function renderChecks() {
         return '<article class="check' + (s.done ? ' done' : '') + '"><label>' +
           '<input type="checkbox" data-check="' + listId + ':' + i + '"' + (s.done ? ' checked' : '') + '> ' +
           '<b>' + (i + 1) + '. ' + esc(step.title) + '</b></label><p>' + esc(step.body) + '</p>' +
-          '<input type="text" placeholder="What you found (optional)" data-checknote="' + listId + ':' + i + '" value="' + esc(s.note || '') + '">' +
+          '<input type="text" aria-label="What you found (optional)" placeholder="What you found (optional)" data-checknote="' + listId + ':' + i + '" value="' + esc(s.note || '') + '">' +
           '</article>';
       }).join('') +
       '<button class="secondary" data-reset-checks="' + listId + '">Reset this checklist</button>';

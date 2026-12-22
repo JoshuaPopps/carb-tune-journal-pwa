@@ -302,10 +302,10 @@ table.setup td:last-child {
 /* UNVERIFIED: dashed border, muted — shown, never dressed up as a spec. */
 .badge.unverified { background: var(--chip-bg); color: var(--muted); border-style: dashed; }
 /* Jetting wizard steps. */
-.wiz.done { border-left: 3px solid var(--accent); }
+.wiz.done { border-top: 3px solid var(--accent); }
 .wiz-result {
   background: var(--accent-dim);
-  border-left: 3px solid var(--accent);
+  border-top: 3px solid var(--accent);
   padding: 8px 10px;
   margin: 10px 0;
 }
@@ -318,12 +318,12 @@ button.picked { border-color: var(--accent); color: var(--accent-bright); box-sh
 .entry header { margin-bottom: 6px; }
 .delta {
   background: var(--accent-dim);
-  border-left: 3px solid var(--accent);
+  border-top: 3px solid var(--accent);
   padding: 6px 8px;
   margin: 4px 0;
 }
 .cond { color: var(--muted); font-size: 0.9rem; font-family: "Archivo Narrow", system-ui, sans-serif; }
-.tip { border-left: 3px solid var(--accent); padding: 2px 0 2px 12px; margin: 14px 0; }
+.tip { border-top: 3px solid var(--accent); padding: 8px 0 2px; margin: 14px 0; }
 .tip p { margin: 0; }
 .check { border-top: 1px dotted var(--line-strong); padding: 12px 0; }
 .check.done { opacity: 0.6; }
